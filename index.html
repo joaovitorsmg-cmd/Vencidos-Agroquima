@@ -5415,7 +5415,11 @@ function _buildSlide(d, filtroRegional){
   const grandTotal=filiais.reduce((s,f)=>s+f.total,0);
   const av120={};
   aVencer.filter(r=>r.Dias>0&&r.Dias<=120).forEach(r=>{av120[r.Sigla]=(av120[r.Sigla]||0)+r.Total;});
-  const totalAV120=Object.values(av120).reduce((s,v)=>s+v,0);
+  // Card "A vencer em 120 dias" = SOMA DAS FILIAIS LISTADAS na tabela (mesmo universo do vencido).
+  // totalAV120Rede inclui também filiais sem vencido e é mostrado à parte.
+  const totalAV120Rede=Object.values(av120).reduce((s,v)=>s+v,0);
+  const temAV=aVencer.length>0;
+  const totalAV120=filiais.reduce((s,f)=>s+(av120[f.key]||0),0);
   const filData=filiais.map(f=>({key:f.key,vencido:f.total,av120:av120[f.key]||0,itens:f.items||0}))
     .sort((a,b)=>b.vencido-a.vencido);
   const maxPct=grandTotal>0&&filData.length?filData[0].vencido/grandTotal:0;
@@ -5424,24 +5428,25 @@ function _buildSlide(d, filtroRegional){
     f.pct=grandTotal>0?f.vencido/grandTotal:0;
     f.cor=_riscoCor(f.pct,maxPct);
   });
+  // Top 5 = produto + FILIAL (soma só dentro da própria filial). Antes somava o produto
+  // em todas as filiais e mostrava o nome de uma só, gerando valor maior que o vencido da filial.
   const prodMap={};
   vencidos.forEach(r=>{
-    const k=r.Nome||r.Desc||'—';
-    if(!prodMap[k])prodMap[k]={nome:k,filial:r.Sigla,total:0,topV:0};
+    const k=(r.CodProduto||r.Nome||r.Desc||'—')+'|'+(r.Sigla||'');
+    if(!prodMap[k])prodMap[k]={nome:r.Nome||r.Desc||'—',filial:r.Sigla,total:0};
     prodMap[k].total+=r.Total;
-    if(r.Total>prodMap[k].topV){prodMap[k].topV=r.Total;prodMap[k].filial=r.Sigla;}
   });
   const top5=Object.values(prodMap).sort((a,b)=>b.total-a.total).slice(0,5);
   const top3Pct=filData.slice(0,3).reduce((s,f)=>s+f.pct,0);
   const topFilial=filData[0]||null;
-  return {grandTotal,totalItens:vencidos.length,numFiliais:filData.length,filiais:filData,top5,totalAV120,top3Pct,topFilial};
+  return {grandTotal,totalItens:vencidos.length,numFiliais:filData.length,filiais:filData,top5,totalAV120,totalAV120Rede,temAV,top3Pct,topFilial};
 }
 
 function _drawSlideCanvas(canvas,titulo,data,slide){
   const W=1280,H=720;
   canvas.width=W;canvas.height=H;
   const ctx=canvas.getContext('2d');
-  const {grandTotal,totalItens,numFiliais,filiais,top5,totalAV120,top3Pct,topFilial}=slide;
+  const {grandTotal,totalItens,numFiliais,filiais,top5,totalAV120,totalAV120Rede,temAV,top3Pct,topFilial}=slide;
   // Paleta oficial Agroquima (manual de marca)
   const C={dark:'#002B5B',royal:'#0D47A1',light:'#64B5F6',bg:'#EEF3FA',bgRow2:'#F0F6FF',border:'#C8D9EF',textPri:'#0A1628',textSec:'#4B5E7A',crit:'#C62828',atenc:'#E65100',baixo:'#2E7D32'};
 
@@ -5510,7 +5515,7 @@ function _drawSlideCanvas(canvas,titulo,data,slide){
   if(SCH>50){
     const sW=(W-40-28)/3,sG=14;
     const situacao=[
-      {lab:'A VENCER EM 120 DIAS',val:brl(totalAV120),sub:'valor recuperável — ação preventiva',cor:C.royal},
+      {lab:'A VENCER EM 120 DIAS',val:temAV?brl(totalAV120):'—',sub:temAV?('nas '+numFiliais+' filiais acima'+(Math.round(totalAV120Rede)!==Math.round(totalAV120)?' · rede toda: '+brl(totalAV120Rede):'')):'base sem dados de a vencer',cor:C.royal},
       {lab:'CONCENTRAÇÃO DO RISCO',val:'Top 3 filiais = '+_pctBR(top3Pct)+' do vencido',sub:'ranking do maior para o menor risco — todo vencido é crítico',cor:C.crit},
       {lab:'REPRESENTATIVIDADE DO VENCIDO',val:totalAV120>0?Math.round(grandTotal/(grandTotal+totalAV120)*100)+'% do fluxo ativo':'—',sub:'proporção no portfólio total em risco',cor:C.dark},
     ];
